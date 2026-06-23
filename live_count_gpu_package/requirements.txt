@@ -1,0 +1,8 @@
+fastapi==0.109.0
+uvicorn==0.27.0
+opencv-python
+ultralytics
+python-multipart
+
+# Optional, only for Enable plate OCR in the UI:
+easyocr

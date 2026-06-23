@@ -1,0 +1,379 @@
+ИНСТРУКЦИЯ: ОБУЧЕНИЕ YOLO-МОДЕЛИ НА WINDOWS-ХОСТЕ С NVIDIA GPU
+
+Исходный архив датасета:
+yolo_ch04_final_0_599.zip
+
+Классы датасета:
+0 - fridge_box
+1 - cargo_opening
+2 - license_plate
+
+
+1. ТРЕБОВАНИЯ К WINDOWS-ХОСТУ
+
+Нужно:
+
+- Windows 10 или Windows 11
+- NVIDIA GPU
+- установленный NVIDIA Driver
+- Python 3.10, 3.11 или 3.12
+- доступ в интернет для установки Python-пакетов
+
+Важно:
+Python 3.13 лучше не использовать для обучения, потому что часть ML-библиотек может работать нестабильно или ставиться сложнее.
+Рекомендуемый вариант: Python 3.11.
+
+
+2. ПРОВЕРИТЬ ВИДЕОКАРТУ
+
+Открыть PowerShell и выполнить:
+
+nvidia-smi
+
+Если все нормально, появится таблица NVIDIA с названием видеокарты, версией драйвера и использованием памяти.
+
+Если команда не найдена или ошибка:
+- установить свежий NVIDIA Driver;
+- перезагрузить компьютер;
+- снова проверить nvidia-smi.
+
+
+3. УСТАНОВИТЬ PYTHON
+
+Скачать Python 3.11 для Windows:
+
+https://www.python.org/downloads/windows/
+
+При установке обязательно включить:
+
+Add python.exe to PATH
+
+Проверить:
+
+python --version
+
+Ожидаемо:
+
+Python 3.11.x
+
+
+4. СОЗДАТЬ ПАПКУ ПРОЕКТА
+
+Например:
+
+mkdir C:\loading_ai
+cd C:\loading_ai
+
+Скопировать сюда архив:
+
+yolo_ch04_final_0_599.zip
+
+
+5. СОЗДАТЬ ВИРТУАЛЬНОЕ ОКРУЖЕНИЕ
+
+В PowerShell:
+
+cd C:\loading_ai
+python -m venv venv
+
+Активировать окружение:
+
+.\venv\Scripts\Activate.ps1
+
+Если PowerShell запрещает запуск скриптов, выполнить:
+
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+Потом снова:
+
+.\venv\Scripts\Activate.ps1
+
+После активации в начале строки должно появиться:
+
+(venv)
+
+
+6. ОБНОВИТЬ PIP
+
+python -m pip install --upgrade pip
+
+
+7. УСТАНОВИТЬ PYTORCH С CUDA
+
+Рекомендуемый вариант для современных NVIDIA-драйверов:
+
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+
+Если на сайте PyTorch есть более свежая рекомендованная команда, можно взять ее отсюда:
+
+https://pytorch.org/get-started/locally/
+
+Параметры на сайте:
+
+PyTorch Build: Stable
+OS: Windows
+Package: Pip
+Language: Python
+Compute Platform: CUDA
+
+
+8. ПРОВЕРИТЬ, ЧТО PYTORCH ВИДИТ GPU
+
+В PowerShell с активированным venv:
+
+python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'NO GPU')"
+
+Ожидаемый результат:
+
+True
+название видеокарты
+
+Если выводит False:
+- проверить nvidia-smi;
+- проверить, что установлен torch именно с CUDA, а не CPU-only;
+- переустановить torch командой из пункта 7.
+
+
+9. УСТАНОВИТЬ ULTRALYTICS YOLO
+
+pip install ultralytics
+
+Проверить:
+
+yolo checks
+
+
+10. РАСПАКОВАТЬ ДАТАСЕТ
+
+В PowerShell:
+
+cd C:\loading_ai
+Expand-Archive -Path .\yolo_ch04_final_0_599.zip -DestinationPath . -Force
+
+После распаковки должна быть папка:
+
+C:\loading_ai\yolo_ch04_final_0_599
+
+Структура:
+
+yolo_ch04_final_0_599\
+  data.yaml
+  images\
+    train\
+    val\
+  labels\
+    train\
+    val\
+  frame_manifest.json
+
+
+11. ИСПРАВИТЬ data.yaml ПОСЛЕ ПЕРЕНОСА
+
+Открыть файл:
+
+C:\loading_ai\yolo_ch04_final_0_599\data.yaml
+
+Если там указан старый путь вида:
+
+path: C:/Scripts/video/dataset/yolo_ch04_final_0_599
+
+заменить на:
+
+path: C:/loading_ai/yolo_ch04_final_0_599
+train: images/train
+val: images/val
+names:
+  0: fridge_box
+  1: cargo_opening
+  2: license_plate
+
+Важно:
+В YAML лучше использовать прямые слэши /, не обратные \.
+
+
+12. ПРОВЕРИТЬ ДАТАСЕТ
+
+В PowerShell:
+
+cd C:\loading_ai\yolo_ch04_final_0_599
+
+Количество файлов:
+
+(Get-ChildItem .\images\train | Measure-Object).Count
+(Get-ChildItem .\labels\train | Measure-Object).Count
+(Get-ChildItem .\images\val | Measure-Object).Count
+(Get-ChildItem .\labels\val | Measure-Object).Count
+
+Ожидаемо:
+
+train images: 480
+train labels: 480
+val images: 120
+val labels: 120
+
+
+13. ЗАПУСТИТЬ ОБУЧЕНИЕ: РЕКОМЕНДУЕМЫЙ ВАРИАНТ
+
+В PowerShell с активированным venv:
+
+cd C:\loading_ai\yolo_ch04_final_0_599
+
+yolo detect train `
+  model=yolo11s.pt `
+  data=data.yaml `
+  epochs=100 `
+  imgsz=960 `
+  batch=16 `
+  patience=20 `
+  device=0 `
+  project=runs `
+  name=loading_v1
+
+Это хороший первый вариант для нормальной видеокарты.
+
+
+14. ЕСЛИ НЕ ХВАТАЕТ ВИДЕОПАМЯТИ
+
+Признаки:
+- CUDA out of memory
+- RuntimeError про память GPU
+
+Тогда уменьшить batch:
+
+yolo detect train `
+  model=yolo11s.pt `
+  data=data.yaml `
+  epochs=100 `
+  imgsz=960 `
+  batch=8 `
+  patience=20 `
+  device=0 `
+  project=runs `
+  name=loading_v1_batch8
+
+Если все еще не хватает памяти:
+
+yolo detect train `
+  model=yolo11n.pt `
+  data=data.yaml `
+  epochs=80 `
+  imgsz=640 `
+  batch=8 `
+  patience=15 `
+  device=0 `
+  project=runs `
+  name=loading_v1_fast
+
+
+15. ЕСЛИ ВИДЕОКАРТА МОЩНАЯ
+
+Можно попробовать более качественный вариант:
+
+yolo detect train `
+  model=yolo11m.pt `
+  data=data.yaml `
+  epochs=150 `
+  imgsz=1280 `
+  batch=8 `
+  patience=30 `
+  device=0 `
+  project=runs `
+  name=loading_v1_highres
+
+Но начинать лучше с:
+
+yolo11s.pt, imgsz=960
+
+
+16. ГДЕ БУДЕТ ГОТОВАЯ МОДЕЛЬ
+
+После обучения:
+
+C:\loading_ai\yolo_ch04_final_0_599\runs\detect\loading_v1\weights\best.pt
+C:\loading_ai\yolo_ch04_final_0_599\runs\detect\loading_v1\weights\last.pt
+
+Обычно нужен:
+
+best.pt
+
+
+17. ПРОВЕРИТЬ МОДЕЛЬ НА КАДРАХ
+
+В PowerShell:
+
+yolo detect predict `
+  model=runs\detect\loading_v1\weights\best.pt `
+  source=images\val `
+  imgsz=960 `
+  conf=0.25 `
+  save=True
+
+Результаты будут в новой папке:
+
+runs\detect\predict
+
+Открыть картинки и проверить:
+- правильно ли находятся fridge_box;
+- правильно ли находится cargo_opening;
+- не слишком ли много ложных license_plate;
+- не размечаются ли складские ряды как погружаемые коробки.
+
+
+18. ЧТО ПЕРЕНЕСТИ ОБРАТНО НА ОСНОВНОЙ ХОСТ
+
+Минимум:
+
+runs\detect\loading_v1\weights\best.pt
+runs\detect\loading_v1\results.csv
+runs\detect\loading_v1\results.png
+runs\detect\loading_v1\confusion_matrix.png
+
+Лучше перенести всю папку:
+
+runs\detect\loading_v1
+
+
+19. КАК ПРОДОЛЖИТЬ ОБУЧЕНИЕ, ЕСЛИ ОНО ПРЕРВАЛОСЬ
+
+Если обучение остановилось, можно продолжить:
+
+yolo detect train resume model=runs\detect\loading_v1\weights\last.pt
+
+Если resume не сработал, можно стартовать новое обучение от last.pt:
+
+yolo detect train `
+  model=runs\detect\loading_v1\weights\last.pt `
+  data=data.yaml `
+  epochs=50 `
+  imgsz=960 `
+  batch=16 `
+  device=0 `
+  project=runs `
+  name=loading_v1_continue
+
+
+20. ВАЖНО ПРО ПОДСЧЕТ ПОГРУЗКИ
+
+YOLO-модель сама по себе не считает количество погруженных холодильников.
+
+Она только находит:
+- fridge_box;
+- cargo_opening;
+- license_plate.
+
+Для подсчета нужна отдельная логика:
+
+1. Детектор находит коробки и проем кузова.
+2. Трекер ведет каждую коробку между кадрами.
+3. Если коробка вошла в область кузова и пропала внутри или осталась внутри, считается +1.
+4. Номер машины распознается отдельно:
+   license_plate -> crop номера -> OCR -> выбор самого уверенного результата по нескольким кадрам.
+
+То есть порядок работ:
+
+1. Обучить best.pt.
+2. Прогнать модель по полному видео.
+3. Проверить качество детекции.
+4. Добавить трекинг и правило подсчета.
+5. Отдельно улучшать распознавание номера.
+

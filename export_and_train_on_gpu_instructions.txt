@@ -1,0 +1,243 @@
+ИНСТРУКЦИЯ: ЭКСПОРТ ДАТАСЕТА И ОБУЧЕНИЕ МОДЕЛИ НА GPU-ХОСТЕ
+
+Рабочая папка текущего хоста:
+C:\Scripts\video
+
+CVAT:
+http://localhost:8080
+user: admin
+
+
+1. СОБРАТЬ YOLO-ДАТАСЕТ ИЗ CVAT НА ТЕКУЩЕМ ХОСТЕ
+
+Открыть PowerShell:
+
+cd C:\Scripts\video
+
+Запустить экспорт всех проверенных кадров 0-599:
+
+python yolo_from_cvat.py --start-frame 0 --end-frame 599 --out-dir dataset/yolo_ch04_final_0_599
+
+После выполнения появится папка:
+
+C:\Scripts\video\dataset\yolo_ch04_final_0_599
+
+Структура папки:
+
+yolo_ch04_final_0_599/
+  data.yaml
+  images/
+    train/
+    val/
+  labels/
+    train/
+    val/
+  frame_manifest.json
+
+Классы:
+
+0 - fridge_box
+1 - cargo_opening
+2 - license_plate
+
+
+2. ПРОВЕРИТЬ ДАТАСЕТ
+
+В PowerShell:
+
+Get-ChildItem dataset\yolo_ch04_final_0_599\images\train | Measure-Object
+Get-ChildItem dataset\yolo_ch04_final_0_599\images\val | Measure-Object
+Get-ChildItem dataset\yolo_ch04_final_0_599\labels\train | Measure-Object
+Get-ChildItem dataset\yolo_ch04_final_0_599\labels\val | Measure-Object
+
+Количество файлов в images/train должно совпадать с labels/train.
+Количество файлов в images/val должно совпадать с labels/val.
+
+
+3. УПАКОВАТЬ ДАТАСЕТ ДЛЯ ПЕРЕНОСА
+
+В PowerShell:
+
+Compress-Archive -Path dataset\yolo_ch04_final_0_599 -DestinationPath yolo_ch04_final_0_599.zip -Force
+
+Получится файл:
+
+C:\Scripts\video\yolo_ch04_final_0_599.zip
+
+Его нужно перенести на хост с видеокартой.
+
+
+4. ПОДГОТОВИТЬ GPU-ХОСТ
+
+Желательно использовать Linux, например Ubuntu.
+
+Проверить видеокарту:
+
+nvidia-smi
+
+Должна появиться таблица NVIDIA с названием видеокарты, драйвером и памятью.
+
+Создать Python-окружение:
+
+python3 -m venv venv
+source venv/bin/activate
+pip install --upgrade pip
+
+Установить PyTorch с CUDA.
+Пример для CUDA 12.1:
+
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+
+Установить Ultralytics YOLO:
+
+pip install ultralytics
+
+Проверить, что PyTorch видит видеокарту:
+
+python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0))"
+
+Ожидаемый результат:
+True
+название видеокарты
+
+
+5. РАСПАКОВАТЬ ДАТАСЕТ НА GPU-ХОСТЕ
+
+Например:
+
+unzip yolo_ch04_final_0_599.zip
+cd yolo_ch04_final_0_599
+
+Открыть data.yaml и проверить путь.
+
+Если внутри data.yaml есть Windows-путь вида:
+C:/Scripts/video/...
+
+заменить его на:
+
+path: .
+train: images/train
+val: images/val
+names:
+  0: fridge_box
+  1: cargo_opening
+  2: license_plate
+
+
+6. ЗАПУСТИТЬ ОБУЧЕНИЕ
+
+Рекомендуемый первый запуск:
+
+yolo detect train \
+  model=yolo11s.pt \
+  data=data.yaml \
+  epochs=100 \
+  imgsz=960 \
+  batch=16 \
+  patience=20 \
+  device=0 \
+  project=runs \
+  name=loading_v1
+
+Если видеокарта слабая или мало памяти:
+
+yolo detect train \
+  model=yolo11n.pt \
+  data=data.yaml \
+  epochs=80 \
+  imgsz=640 \
+  batch=8 \
+  patience=15 \
+  device=0 \
+  project=runs \
+  name=loading_v1_fast
+
+Если видеокарта мощная:
+
+yolo detect train \
+  model=yolo11m.pt \
+  data=data.yaml \
+  epochs=150 \
+  imgsz=1280 \
+  batch=8 \
+  patience=30 \
+  device=0 \
+  project=runs \
+  name=loading_v1_highres
+
+Начинать лучше с варианта:
+yolo11s.pt, imgsz=960
+
+
+7. ГДЕ БУДЕТ ГОТОВАЯ МОДЕЛЬ
+
+После обучения модель будет здесь:
+
+runs/detect/loading_v1/weights/best.pt
+runs/detect/loading_v1/weights/last.pt
+
+Для дальнейшей работы обычно нужен:
+
+best.pt
+
+
+8. ПРОВЕРИТЬ МОДЕЛЬ НА КАДРАХ
+
+На GPU-хосте:
+
+yolo detect predict \
+  model=runs/detect/loading_v1/weights/best.pt \
+  source=images/val \
+  imgsz=960 \
+  conf=0.25 \
+  save=True
+
+Результаты появятся в:
+
+runs/detect/predict/
+
+Нужно визуально проверить:
+- правильно ли находятся fridge_box;
+- правильно ли находится cargo_opening;
+- не слишком ли много ложных license_plate;
+- не размечаются ли складские ряды как погружаемые коробки.
+
+
+9. ЧТО ПЕРЕНЕСТИ ОБРАТНО НА ОСНОВНОЙ ХОСТ
+
+Минимум:
+
+runs/detect/loading_v1/weights/best.pt
+runs/detect/loading_v1/results.csv
+runs/detect/loading_v1/results.png
+runs/detect/loading_v1/confusion_matrix.png
+
+Лучше перенести всю папку:
+
+runs/detect/loading_v1/
+
+
+10. ВАЖНО ПРО ПОДСЧЕТ ПОГРУЗКИ
+
+YOLO-модель сама по себе не считает погрузку.
+
+Она только находит объекты:
+- fridge_box;
+- cargo_opening;
+- license_plate.
+
+Для подсчета нужно делать отдельную логику поверх модели:
+
+1. Детектор находит коробки и проем кузова.
+2. Трекер ведет каждую коробку между кадрами.
+3. Если коробка вошла в область кузова и пропала внутри или осталась внутри, считается +1.
+4. Номер машины распознается отдельно: detector license_plate -> crop номера -> OCR -> выбор самого уверенного результата по нескольким кадрам.
+
+То есть порядок работ такой:
+
+1. Обучить хорошую модель best.pt.
+2. Прогнать ее по полному видео.
+3. Проверить качество детекции.
+4. Добавить трекинг и правило подсчета.
+5. Отдельно улучшать распознавание номера.
+

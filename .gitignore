@@ -1,0 +1,44 @@
+# Python/runtime
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+venv/
+.venv/
+
+# Generated ML outputs
+runs/
+analysis_runs/
+**/runs/
+**/logs/
+**/ocr_debug/
+*.cache
+
+# Large local media, archives, and model artifacts
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.7z
+*.zip
+*.pt
+*.engine
+*.onnx
+
+# Dataset images are local assets; keep labels/configs in git.
+**/images/
+**/*.jpg
+**/*.jpeg
+**/*.png
+
+# Unpacked experimental dataset exports; keep canonical yolo/ metadata tracked.
+yolo_ch04_*/
+
+# Live app local selections
+live_count_gpu_package/selected_models/
+live_count_gpu_package/selected_videos/
+
+# OS/editor
+.DS_Store
+Thumbs.db

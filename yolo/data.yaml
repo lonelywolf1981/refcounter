@@ -1,0 +1,7 @@
+path: H:/train_video/yolo
+train: images/train
+val: images/val
+names:
+  0: fridge_box
+  1: cargo_opening
+  2: license_plate
